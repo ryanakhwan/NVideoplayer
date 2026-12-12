@@ -21,8 +21,37 @@
       <p class="subtitle">Unggah video untuk ditayangkan langsung dan diakses dari mana saja.</p>
     </div>
 
-    <!-- Upload Form Section -->
-    <div id="upload-section">
+    <!-- Login Section -->
+    <div id="login-section" style="display: none;">
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-username" class="input-label">Username Admin</label>
+          <input type="text" id="login-username" class="form-input" autocomplete="username" placeholder="Masukkan username" required>
+        </div>
+        <div class="form-group">
+          <label for="login-password" class="input-label">Password</label>
+          <input type="password" id="login-password" class="form-input" autocomplete="current-password" placeholder="Masukkan password" required>
+        </div>
+        <div class="form-group">
+          <label for="login-code" class="input-label">Kode Login</label>
+          <input type="password" id="login-code" class="form-input" autocomplete="one-time-code" placeholder="Masukkan kode login" required>
+        </div>
+        <div id="login-error" class="auth-error"></div>
+        <button type="submit" class="btn btn-primary" id="btn-login">
+          <span>Masuk ke Admin Panel</span>
+        </button>
+      </form>
+    </div>
+
+    <!-- Authenticated Admin Panel -->
+    <div id="admin-panel" style="display: none;">
+      <div class="admin-topbar">
+        <span>Login sebagai <strong id="admin-user-label">admin</strong></span>
+        <button type="button" class="btn btn-danger btn-logout" id="btn-logout">Keluar</button>
+      </div>
+
+      <!-- Upload Form Section -->
+      <div id="upload-section">
       <form id="upload-form">
         <div class="form-group">
           <label for="video-input" class="file-dropzone" id="dropzone">
@@ -86,6 +115,7 @@
           <span>Hapus Video</span>
         </button>
       </div>
+    </div>
     </div>
   </div>
 

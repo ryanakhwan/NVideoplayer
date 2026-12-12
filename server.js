@@ -3,6 +3,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const QRCode = require('qrcode');
 
 // Muat variabel dari file .env jika ada (fitur bawaan Node.js v20.12+)
@@ -13,7 +14,14 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
+
+const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || '').trim();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_LOGIN_CODE = (process.env.ADMIN_LOGIN_CODE || '').trim();
+const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim();
+const SESSION_COOKIE_NAME = 'nvideo_admin_session';
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 app.set('trust proxy', true);
 
@@ -51,7 +59,8 @@ const upload = multer({
 });
 
 app.use(express.json());
-app.use(express.static(publicDir));
+app.use('/css', express.static(path.join(publicDir, 'css')));
+app.use('/js', express.static(path.join(publicDir, 'js')));
 
 // Path to JSON file to persist the active video state
 const activeVideoFileName = process.env.ACTIVE_VIDEO_FILE || 'active-video.json';
@@ -149,7 +158,8 @@ function getBaseUrl(req) {
   if (host) {
     return `${req.protocol}://${host}`;
   }
-  return `http://${LOCAL_IP}:${PORT}`;
+  const displayHost = (HOST === '127.0.0.1' || HOST === '0.0.0.0') ? 'localhost' : HOST;
+  return `http://${displayHost}:${PORT}`;
 }
 
 function getVideoMimeType(filename) {
@@ -164,8 +174,153 @@ function getVideoMimeType(filename) {
   return mimeTypes[ext] || 'video/mp4';
 }
 
-// API: Get current active video status
-app.get('/api/status', async (req, res) => {
+function isAuthConfigured() {
+  return Boolean(ADMIN_USERNAME && ADMIN_PASSWORD && ADMIN_LOGIN_CODE && SESSION_SECRET);
+}
+
+function safeEqual(a, b) {
+  const hashA = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hashB = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie;
+  if (!header) return {};
+  return header.split(';').reduce((acc, part) => {
+    const idx = part.indexOf('=');
+    if (idx === -1) return acc;
+    const key = part.slice(0, idx).trim();
+    const val = decodeURIComponent(part.slice(idx + 1).trim());
+    acc[key] = val;
+    return acc;
+  }, {});
+}
+
+function signSessionToken(username) {
+  const payload = Buffer.from(JSON.stringify({
+    username,
+    exp: Date.now() + SESSION_TTL_MS,
+  })).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || !isAuthConfigured()) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, signature] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  if (!safeEqual(signature, expectedSig)) return null;
+
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data.username || typeof data.exp !== 'number' || Date.now() >= data.exp) {
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function getAuthenticatedAdmin(req) {
+  const cookies = parseCookies(req);
+  return verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+}
+
+function setSessionCookie(req, res, token) {
+  const flags = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  ];
+  if (req.secure) flags.push('Secure');
+  res.setHeader('Set-Cookie', flags.join('; '));
+}
+
+function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+}
+
+function requireAdminAuth(req, res, next) {
+  if (!isAuthConfigured()) {
+    return res.status(503).json({
+      error: 'Kredensial admin belum dikonfigurasi di file .env.',
+      authRequired: true,
+    });
+  }
+  const session = getAuthenticatedAdmin(req);
+  if (!session) {
+    return res.status(401).json({
+      error: 'Sesi admin tidak valid atau sudah berakhir. Silakan login ulang.',
+      authRequired: true,
+    });
+  }
+  req.admin = session;
+  next();
+}
+
+function requirePageAuth(req, res, next) {
+  if (!isAuthConfigured() || !getAuthenticatedAdmin(req)) {
+    return res.redirect('/login');
+  }
+  next();
+}
+
+// API: Admin session check & auth
+app.get('/api/admin/session', (req, res) => {
+  const session = getAuthenticatedAdmin(req);
+  res.json({
+    configured: isAuthConfigured(),
+    authenticated: Boolean(session),
+    username: session ? session.username : null,
+  });
+});
+
+app.post('/api/admin/login', (req, res) => {
+  if (!isAuthConfigured()) {
+    return res.status(503).json({
+      error: 'Kredensial admin (ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_LOGIN_CODE, SESSION_SECRET) belum lengkap di .env.',
+    });
+  }
+
+  const { username, password, loginCode } = req.body || {};
+  const isValid =
+    safeEqual(String(username || '').trim(), ADMIN_USERNAME) &&
+    safeEqual(String(password || ''), ADMIN_PASSWORD) &&
+    safeEqual(String(loginCode || '').trim(), ADMIN_LOGIN_CODE);
+
+  if (!isValid) {
+    return res.status(401).json({
+      error: 'Username, password, atau kode login salah.',
+    });
+  }
+
+  const token = signSessionToken(ADMIN_USERNAME);
+  setSessionCookie(req, res, token);
+  res.json({
+    success: true,
+    username: ADMIN_USERNAME,
+  });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
+});
+
+// API: Get current active video status (dilindungi login)
+app.get('/api/status', requireAdminAuth, async (req, res) => {
   syncActiveVideo();
   const watchUrl = `${getBaseUrl(req)}/`;
   let qrCodeDataUrl = null;
@@ -189,8 +344,8 @@ app.get('/api/status', async (req, res) => {
   });
 });
 
-// API: Upload video
-app.post('/api/upload', upload.single('video'), async (req, res) => {
+// API: Upload video (dilindungi login admin)
+app.post('/api/upload', requireAdminAuth, upload.single('video'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Harap pilih file video.' });
@@ -230,8 +385,8 @@ app.post('/api/upload', upload.single('video'), async (req, res) => {
   }
 });
 
-// API: Delete active video
-app.post('/api/revoke', (req, res) => {
+// API: Delete active video (dilindungi login admin)
+app.post('/api/revoke', requireAdminAuth, (req, res) => {
   if (activeVideo.videoPath) {
     const fileToDelete = path.join(uploadsDir, activeVideo.videoPath);
     if (fs.existsSync(fileToDelete)) {
@@ -253,13 +408,21 @@ app.post('/api/revoke', (req, res) => {
   res.json({ success: true, message: 'Video berhasil dihapus.' });
 });
 
-// Route: Public Viewer Pages
-app.get(['/', '/watch'], (req, res) => {
+// Route: Login Page
+app.get('/login', (req, res) => {
+  if (isAuthConfigured() && getAuthenticatedAdmin(req)) {
+    return res.redirect('/');
+  }
+  res.sendFile(path.join(publicDir, 'login.html'));
+});
+
+// Route: Video Player Pages (semua jalur masuk wajib login dulu, lalu langsung ke player)
+app.get(['/', '/watch', '/NVideoplayer'], requirePageAuth, (req, res) => {
   res.sendFile(path.join(publicDir, 'index.html'));
 });
 
-// Route: Public Video Streaming with Range support for iOS/Safari Compatibility
-app.get('/api/video-stream', (req, res) => {
+// Route: Video Streaming with Range support (dilindungi login)
+app.get('/api/video-stream', requireAdminAuth, (req, res) => {
   syncActiveVideo();
   if (!activeVideo.videoPath) {
     return res.status(404).send('Video tidak ditemukan.');
@@ -306,16 +469,11 @@ app.get('/api/video-stream', (req, res) => {
   }
 });
 
-// Admin page
-app.get('/NVideoplayer', (req, res) => {
-  res.sendFile(path.join(publicDir, 'admin.html'));
-});
-
 app.listen(PORT, HOST, () => {
+  const displayHost = (HOST === '127.0.0.1' || HOST === '0.0.0.0') ? 'localhost' : HOST;
   console.log(`\n======================================================`);
   console.log(`🚀 SERVER NVIDEOPLAYER BERHASIL DIJALANKAN`);
   console.log(`------------------------------------------------------`);
-  console.log(`🖥️  Akses PC (Admin)  : http://localhost:${PORT}/NVideoplayer`);
-  console.log(`🌐 Akses Web (Lokal) : http://${LOCAL_IP}:${PORT}/`);
+  console.log(`🖥️  Akses Web : http://${displayHost}:${PORT}/`);
   console.log(`======================================================\n`);
 });

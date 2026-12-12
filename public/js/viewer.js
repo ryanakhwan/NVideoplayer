@@ -18,13 +18,33 @@ document.addEventListener('DOMContentLoaded', () => {
   const loadingSpinner = document.getElementById('loading-spinner');
   const videoTitle = document.getElementById('video-title');
   const controlsOverlay = document.getElementById('controls-overlay');
+  const btnViewerLogout = document.getElementById('btn-viewer-logout');
 
   let controlsTimeout = null;
 
+  if (btnViewerLogout) {
+    btnViewerLogout.addEventListener('click', async () => {
+      try {
+        await fetch('/api/admin/logout', { method: 'POST' });
+      } catch (err) {
+        console.error('Gagal logout:', err);
+      } finally {
+        window.location.replace('/login');
+      }
+    });
+  }
+
   // --- GET ORIGINAL VIDEO NAME ---
   fetch('/api/status')
-    .then(res => res.json())
+    .then(res => {
+      if (res.status === 401 || res.status === 503) {
+        window.location.replace('/login');
+        return null;
+      }
+      return res.json();
+    })
     .then(data => {
+      if (!data) return;
       if (data.hasActiveVideo && data.originalName) {
         videoTitle.textContent = data.originalName;
       } else if (!data.hasActiveVideo) {

@@ -1,4 +1,16 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const loginSection = document.getElementById('login-section');
+  const loginForm = document.getElementById('login-form');
+  const loginUsername = document.getElementById('login-username');
+  const loginPassword = document.getElementById('login-password');
+  const loginCode = document.getElementById('login-code');
+  const loginError = document.getElementById('login-error');
+  const btnLogin = document.getElementById('btn-login');
+
+  const adminPanel = document.getElementById('admin-panel');
+  const adminUserLabel = document.getElementById('admin-user-label');
+  const btnLogout = document.getElementById('btn-logout');
+
   const uploadSection = document.getElementById('upload-section');
   const uploadForm = document.getElementById('upload-form');
   const videoInput = document.getElementById('video-input');
@@ -74,6 +86,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       const data = await response.json();
+      if (response.status === 401 || response.status === 503) {
+        showLoginView(data.error || 'Sesi berakhir. Silakan login kembali.');
+        return;
+      }
       if (!response.ok) {
         throw new Error(data.error || 'Gagal mengunggah video.');
       }
@@ -111,6 +127,10 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const response = await fetch('/api/revoke', { method: 'POST' });
       const data = await response.json();
+      if (response.status === 401 || response.status === 503) {
+        showLoginView(data.error || 'Sesi berakhir. Silakan login kembali.');
+        return;
+      }
       if (data.success) {
         stopPolling();
         showUploadForm();
@@ -193,5 +213,90 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  startPolling();
+  // --- AUTH CONTROLLERS ---
+  function showLoginError(message) {
+    if (message) {
+      loginError.textContent = message;
+      loginError.style.display = 'block';
+    } else {
+      loginError.textContent = '';
+      loginError.style.display = 'none';
+    }
+  }
+
+  function showLoginView(message = '') {
+    stopPolling();
+    adminPanel.style.display = 'none';
+    loginSection.style.display = 'block';
+    loginPassword.value = '';
+    loginCode.value = '';
+    showLoginError(message);
+  }
+
+  function showAdminView(username) {
+    showLoginError('');
+    loginSection.style.display = 'none';
+    adminPanel.style.display = 'block';
+    adminUserLabel.textContent = username || 'admin';
+    startPolling();
+  }
+
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showLoginError('');
+    btnLogin.disabled = true;
+    btnLogin.querySelector('span').textContent = 'Memeriksa kredensial...';
+
+    try {
+      const response = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: loginUsername.value.trim(),
+          password: loginPassword.value,
+          loginCode: loginCode.value.trim()
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Login gagal.');
+      }
+      showAdminView(data.username);
+    } catch (err) {
+      showLoginError(err.message || 'Gagal menghubungi server.');
+    } finally {
+      btnLogin.disabled = false;
+      btnLogin.querySelector('span').textContent = 'Masuk ke Admin Panel';
+    }
+  });
+
+  btnLogout.addEventListener('click', async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST' });
+    } catch (err) {
+      console.error('Gagal logout:', err);
+    } finally {
+      showLoginView('');
+    }
+  });
+
+  async function initAdminSession() {
+    try {
+      const response = await fetch('/api/admin/session');
+      const data = await response.json();
+      if (!data.configured) {
+        showLoginView('Kredensial admin belum lengkap di file .env. Isi ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_LOGIN_CODE, dan SESSION_SECRET terlebih dahulu.');
+        return;
+      }
+      if (data.authenticated) {
+        showAdminView(data.username);
+      } else {
+        showLoginView('');
+      }
+    } catch (err) {
+      showLoginView('Gagal memeriksa sesi admin.');
+    }
+  }
+
+  initAdminSession();
 });
