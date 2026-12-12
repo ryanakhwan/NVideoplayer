@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>NVideoplayer - Video Player</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="shortcut icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎬</text></svg>">
+</head>
+<body>
+
+  <div class="viewer-wrapper-page">
+    <!-- Header -->
+    <header class="viewer-header">
+      <div class="brand-name">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="23 7 16 12 23 17 23 7"></polygon>
+          <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+        </svg>
+        NVideoplayer
+      </div>
+      <p class="subtitle">Video Player</p>
+    </header>
+
+    <!-- Video Card -->
+    <div class="video-card" id="video-card">
+      <div class="video-container" id="player-container">
+        
+        <!-- Video Element -->
+        <video id="main-video" playsinline preload="auto">
+          <source src="/api/video-stream" type="video/mp4">
+          Browser Anda tidak mendukung pemutaran video HTML5.
+        </video>
+
+        <!-- Spinner Loader -->
+        <div class="spinner" id="loading-spinner"></div>
+
+        <!-- Play Overlay (Center button) -->
+        <div class="play-pause-btn-center" id="center-play-btn">
+          <svg viewBox="0 0 24 24" id="center-play-icon">
+            <path d="M8 5v14l11-7z"></path>
+          </svg>
+        </div>
+
+        <!-- Custom Video Controls Overlay -->
+        <div class="custom-controls-overlay" id="controls-overlay">
+          
+          <!-- Top Bar -->
+          <div class="top-bar">
+            <div class="top-logo">X</div>
+            <div class="video-title" id="video-title">NVideoplayer.mp4</div>
+          </div>
+
+          <!-- Bottom Controls -->
+          <div class="bottom-bar">
+            <!-- Timeline / Progress Scrubber -->
+            <div class="progress-container" id="progress-container">
+              <div class="progress-bar" id="progress-bar">
+                <div class="progress-handle"></div>
+              </div>
+            </div>
+
+            <!-- Buttons Row -->
+            <div class="controls-row">
+              <div class="left-controls">
+                <!-- Small Play/Pause Button -->
+                <button class="control-btn" id="play-btn" aria-label="Play/Pause">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z" id="play-path"></path>
+                  </svg>
+                </button>
+
+                <!-- Time display -->
+                <div class="time-display">
+                  <span id="current-time">00:00</span> / <span id="duration-time">00:00</span>
+                </div>
+              </div>
+
+              <div class="right-controls">
+                <!-- Mute / Volume Button -->
+                <button class="control-btn" id="mute-btn" aria-label="Mute/Unmute">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="mute-icon">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                </button>
+
+                <!-- Maximize / Theater Mode Button -->
+                <button class="control-btn" id="size-btn" aria-label="Maximize/Minimize" title="Maximize/Minimize">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="size-icon">
+                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+                  </svg>
+                </button>
+
+                <!-- Fullscreen Button -->
+                <button class="control-btn" id="fullscreen-btn" aria-label="Fullscreen">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="js/viewer.js"></script>
+</body>
+</html>

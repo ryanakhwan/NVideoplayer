@@ -1,0 +1,9 @@
+# Jangan upload file rahasia / konfigurasi lokal ke Git
+.env
+
+# Folder dependency Node.js
+node_modules/
+
+# File video yang diunggah dan status lokal
+uploads/
+active-video.json
